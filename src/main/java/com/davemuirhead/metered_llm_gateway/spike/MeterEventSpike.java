@@ -119,7 +119,7 @@ public class MeterEventSpike implements ApplicationRunner {
         BigDecimal beforeTotalHourWindow = meterEvents.summaryTotal(stripeCustomerId, meter, windowStart, windowEnd,
                 MeterEventSummaryListParams.ValueGroupingWindow.HOUR);
 
-        MeterEvent event = meterEvents.sendEvent(stripeCustomerId, spec, identifier, timestamp, value);
+        meterEvents.sendEvent(stripeCustomerId, spec, identifier, timestamp, value);
         long acceptedAt = System.nanoTime();
 
         // this is the value that we expect to see in the summary after sending the
