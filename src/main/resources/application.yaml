@@ -10,5 +10,20 @@ stripe:
   api-key: ${STRIPE_API_KEY}
   metadata-app: ${spring.application.name}
   demo-customer:
-      email: demo-tenant@example.com
-      name: Demo Tenant
+    email: demo-tenant@example.com
+    name: Demo Tenant
+mock-llm:
+  latency: 250ms
+  failure-marker: "[fail]"
+stale-requests:
+  threshold: 5m
+  interval: 1m
+---
+spring:
+  config:
+    activate:
+      on-profile: "stripe-setup | stripe-spike"
+  main:
+    web-application-type: none
+stale-requests:
+  enabled: false
