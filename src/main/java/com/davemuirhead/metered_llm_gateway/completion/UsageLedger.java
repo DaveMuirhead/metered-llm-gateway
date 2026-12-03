@@ -52,8 +52,8 @@ public class UsageLedger {
                 .orElseThrow(() -> new IllegalStateException(
                         "Request cannot be completed: " + requestId));
 
-        insertEvent(requestId, tenantId, "INPUT", usage.inputTokens(), timestamp);
-        insertEvent(requestId, tenantId, "OUTPUT", usage.outputTokens(), timestamp);
+        insertEvent(requestId, tenantId, Meter.INPUT, usage.inputTokens(), timestamp);
+        insertEvent(requestId, tenantId, Meter.OUTPUT, usage.outputTokens(), timestamp);
     }
 
     public void fail(UUID requestId) {
@@ -88,7 +88,7 @@ public class UsageLedger {
         return updated;
     }
 
-    private void insertEvent(UUID requestId, long tenantId, String meter,
+    private void insertEvent(UUID requestId, long tenantId, Meter meter,
             long quantity, OffsetDateTime occurredAt) {
         jdbc.sql("""
                 INSERT INTO usage_events
@@ -98,10 +98,10 @@ public class UsageLedger {
                 """)
                 .param("requestId", requestId)
                 .param("tenantId", tenantId)
-                .param("meter", meter)
+                .param("meter", meter.name())
                 .param("quantity", quantity)
                 .param("occurredAt", occurredAt)
-                .param("identifier", requestId + (meter.equals("INPUT") ? ":input" : ":output"))
+                .param("identifier", requestId + ":" + meter.identifierSuffix())
                 .update();
     }
 
