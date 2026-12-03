@@ -1,6 +1,7 @@
 package com.davemuirhead.metered_llm_gateway.completion;
 
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
@@ -34,4 +35,8 @@ public class CompletionService {
                 result.usage().inputTokens(), result.usage().outputTokens());
     }
 
+    public UsageRecord getUsage(long tenantId, OffsetDateTime from, OffsetDateTime to) {
+        TokenUsage usage = ledger.getUsage(tenantId, from, to);
+        return new UsageRecord(from, to, usage.inputTokens(), usage.outputTokens());
+    }
 }

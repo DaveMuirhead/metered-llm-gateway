@@ -1,11 +1,14 @@
 package com.davemuirhead.metered_llm_gateway.completion;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -50,6 +53,9 @@ public class CompletionControllerTests {
 
     @Autowired
     JdbcClient jdbc;
+
+    @Autowired
+    UsageLedger ledger;
 
     long tenantId;
 
@@ -169,4 +175,92 @@ public class CompletionControllerTests {
         String hash = ApiKeyAuthenticator.hash("abc");
         assertThat(hash).isEqualTo("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
     }
+
+    @Test
+    void testGetUsageWithInvalidDateRange() throws Exception {
+        mvc.perform(get("/v1/usage")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + API_KEY)
+                .param("from", "2024-01-02T00:00:00Z")
+                .param("to", "2024-01-01T00:00:00Z"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void testGetUsageWithInvalidDate() throws Exception {
+        mvc.perform(get("/v1/usage")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + API_KEY)
+                .param("from", "2024-01-02T00:00:00Z")
+                .param("to", "2024-18-01T00:00:00Z"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void testGetUsageWithZeroUsage() throws Exception {
+        mvc.perform(get("/v1/usage")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + API_KEY)
+                .param("from", "2024-01-01T00:00:00Z")
+                .param("to", "2024-01-02T00:00:00Z"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.inputTokens").value(0))
+                .andExpect(jsonPath("$.outputTokens").value(0));
+    }
+
+    @Test
+    void getUsageReturnsTotalsForRequestsInRange() throws Exception {
+        Instant before = Instant.now();
+
+        mvc.perform(post("/v1/completions")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + API_KEY)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"model": "mock-1", "prompt": "Hello world"}
+                        """))
+                .andExpect(status().isOk());
+
+        Instant after = Instant.now().plusSeconds(1);
+
+        mvc.perform(get("/v1/usage")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + API_KEY)
+                .param("from", before.toString())
+                .param("to", after.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.inputTokens").value(2))
+                .andExpect(jsonPath("$.outputTokens").value(5));
+    }
+
+    @Test
+    void usageAtToIsCountedOnlyInTheNextPeriod() throws Exception {
+        Instant boundary = Instant.parse("2026-01-02T00:00:00Z");
+
+        UUID requestId = UUID.randomUUID();
+        ledger.start(requestId, tenantId, "mock-1");
+        ledger.complete(requestId, new TokenUsage(2, 5), boundary);
+
+        // Period ending at the boundary: "to" isn't included
+        expectUsage("2026-01-01T00:00:00Z", "2026-01-02T00:00:00Z", 0, 0);
+
+        // Period starting at the boundary: "from" is included
+        expectUsage("2026-01-02T00:00:00Z", "2026-01-03T00:00:00Z", 2, 5);
+    }
+
+    private void expectUsage(String from, String to, int inputTokens, int outputTokens)
+            throws Exception {
+        mvc.perform(get("/v1/usage")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + API_KEY)
+                .param("from", from)
+                .param("to", to))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.inputTokens").value(inputTokens))
+                .andExpect(jsonPath("$.outputTokens").value(outputTokens));
+    }
+
+    @Test
+    void testGetUsageWithInvalidApiKey() throws Exception {
+        mvc.perform(get("/v1/usage")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer invalid-key")
+                .param("from", "2024-01-01T00:00:00Z")
+                .param("to", "2024-01-02T00:00:00Z"))
+                .andExpect(status().isUnauthorized());
+    }
+
 }

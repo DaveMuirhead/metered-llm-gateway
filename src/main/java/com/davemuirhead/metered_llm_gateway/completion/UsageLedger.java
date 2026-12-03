@@ -104,4 +104,20 @@ public class UsageLedger {
                 .param("identifier", requestId + (meter.equals("INPUT") ? ":input" : ":output"))
                 .update();
     }
+
+    public TokenUsage getUsage(long tenantId, OffsetDateTime from, OffsetDateTime to) {
+        return jdbc.sql("""
+                SELECT COALESCE(SUM(quantity) FILTER (WHERE meter = 'INPUT'), 0)  AS input_tokens,
+                       COALESCE(SUM(quantity) FILTER (WHERE meter = 'OUTPUT'), 0) AS output_tokens
+                FROM usage_events
+                WHERE tenant_id = :tenantId
+                  AND occurred_at >= :from
+                  AND occurred_at <  :to
+                                """)
+                .param("tenantId", tenantId)
+                .param("from", from)
+                .param("to", to)
+                .query(TokenUsage.class)
+                .single();
+    }
 }
