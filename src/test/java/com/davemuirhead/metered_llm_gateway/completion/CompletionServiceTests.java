@@ -4,13 +4,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Duration;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
+import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 import com.davemuirhead.metered_llm_gateway.TestcontainersConfiguration;
@@ -111,5 +115,37 @@ public class CompletionServiceTests {
 
         assertThat(requestStatus()).isEqualTo("UNKNOWN");
         assertThat(usageEvents()).isEmpty();
+    }
+
+    @Test
+    void testCompleteRollsBackWhenAnEventInsertFails() throws Exception {
+        UUID requestId = UUID.randomUUID();
+        String model = "mock-1";
+
+        ledger.start(requestId, tenantId, model);
+
+        OffsetDateTime occurredAt = OffsetDateTime.now(ZoneOffset.UTC);
+        jdbc.sql("""
+                INSERT INTO usage_events
+                    (request_id, tenant_id, meter, quantity, occurred_at, identifier)
+                VALUES
+                    (:requestId, :tenantId, :meter, :quantity, :occurredAt, :identifier)
+                """)
+                .param("requestId", requestId)
+                .param("tenantId", tenantId)
+                .param("meter", Meter.OUTPUT.name())
+                .param("quantity", 5)
+                .param("occurredAt", occurredAt)
+                .param("identifier", requestId + ":" + Meter.OUTPUT.identifierSuffix())
+                .update();
+
+        assertThatThrownBy(() -> ledger.complete(requestId, new TokenUsage(2, 5), occurredAt.toInstant()))
+                .isInstanceOf(DuplicateKeyException.class)
+                .hasMessageContaining("duplicate key value violates unique constraint");
+
+        assertThat(requestStatus()).isEqualTo("STARTED");
+
+        assertThat(usageEvents()).containsExactly(
+                new EventRow("OUTPUT", 5, requestId + ":output", "PENDING"));
     }
 }
