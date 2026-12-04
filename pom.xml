@@ -9,7 +9,7 @@
 		<relativePath/> <!-- lookup parent from repository -->
 	</parent>
 	<groupId>com.davemuirhead</groupId>
-	<artifactId>metered-llm-gateway</artifactId>
+	<artifactId>stripe-metered-llm-gateway</artifactId>
 	<version>0.0.1-SNAPSHOT</version>
 	<name/>
 	<description/>

@@ -1,6 +1,6 @@
 spring:
   application:
-    name: metered-llm-gateway
+    name: stripe-metered-llm-gateway
   config:
     import: optional:file:.env[.properties]
   flyway:
